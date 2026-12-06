@@ -1,0 +1,56 @@
+name: release-bump
+
+# Manual only. It runs on a self-hosted runner, so no trigger may run code from
+# a pull request.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release-bump
+
+jobs:
+  bump:
+    runs-on: [self-hosted, falkordb]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/cachix-action@v18
+        with:
+          name: falkordb
+          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          skipAddingSubstituter: true
+
+      - name: Bump to the newest FalkorDB release
+        id: bump
+        run: |
+          nix develop --command scripts/release-bump.sh
+          if git diff --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "falkordb=$(nix eval --raw .#falkordb.version)" >> "$GITHUB_OUTPUT"
+            echo "browser=$(nix eval --raw .#falkordb-browser.version)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build packages and run the NixOS test
+        if: steps.bump.outputs.changed == 'true'
+        run: nix flake check --print-build-logs
+
+      - uses: peter-evans/create-pull-request@v8
+        if: steps.bump.outputs.changed == 'true'
+        with:
+          branch: release-bump
+          delete-branch: true
+          commit-message: "falkordb: ${{ steps.bump.outputs.falkordb }}, falkordb-browser: ${{ steps.bump.outputs.browser }}"
+          title: "falkordb ${{ steps.bump.outputs.falkordb }}"
+          body: |
+            Release bump to FalkorDB ${{ steps.bump.outputs.falkordb }} and FalkorDB Browser ${{ steps.bump.outputs.browser }}, with the nixpkgs input moved along.
+
+            Built and checked with `nix flake check` on the self-hosted runner before this pull request was opened.
+
+            - https://github.com/FalkorDB/FalkorDB/releases/tag/v${{ steps.bump.outputs.falkordb }}
+            - https://github.com/FalkorDB/falkordb-browser/releases/tag/v${{ steps.bump.outputs.browser }}

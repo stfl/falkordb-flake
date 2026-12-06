@@ -5,6 +5,11 @@ name: release-bump
 on:
   workflow_dispatch:
 
+# Nix authenticates its github: fetches with the run's own token, which lifts
+# the anonymous api.github.com rate limit.
+env:
+  NIX_CONFIG: access-tokens = github.com=${{ github.token }}
+
 permissions:
   contents: write
   pull-requests: write

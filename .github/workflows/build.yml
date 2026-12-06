@@ -29,9 +29,20 @@ jobs:
           name: falkordb
           authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
           skipAddingSubstituter: true
+          skipPush: true
 
       - name: Build packages and run the NixOS test
         run: nix flake check --print-build-logs
+
+      # kondor's store is shared and the runner is not a trusted Nix user, so
+      # cachix-action would push every path that appeared during the job,
+      # whoever built it. Push only the closures of this flake's packages.
+      - name: Push packages to Cachix
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: |
+          [ -n "$CACHIX_AUTH_TOKEN" ] || exit 0
+          nix build --no-link --print-out-paths .#falkordb .#falkordb-browser | cachix push falkordb
 
   aarch64-linux:
     if: inputs.aarch64

@@ -16,6 +16,8 @@ follows nixpkgs conventions so the packages can move there as they are.
 
 ```nix
 {
+  # No `inputs.nixpkgs.follows`: the binary cache holds builds against this
+  # flake's own nixpkgs, and following yours makes every lookup miss.
   inputs.falkordb.url = "github:stfl/falkordb-flake";
 
   outputs = { nixpkgs, falkordb, ... }: {
@@ -23,6 +25,13 @@ follows nixpkgs conventions so the packages can move there as they are.
       modules = [
         falkordb.nixosModules.falkordb
         {
+          nix.settings = {
+            extra-substituters = [ "https://falkordb.cachix.org" ];
+            extra-trusted-public-keys = [
+              "falkordb.cachix.org-1:y9+T1ioMEUAAyM1uNF+HyUjWOCmUXF/2xRbxIDZPXoA="
+            ];
+          };
+
           services.falkordb = {
             enable = true;
             settings = {
@@ -36,6 +45,13 @@ follows nixpkgs conventions so the packages can move there as they are.
   };
 }
 ```
+
+FalkorDB takes about 25 minutes to build. The `falkordb` Cachix cache serves
+both packages for the nixpkgs revision this flake pins; the substituter takes
+effect once the host has switched to the configuration that adds it, so the
+first switch may still build. For a one-off `nix build` or `nix run`, pass
+`--option extra-substituters https://falkordb.cachix.org` and the key with
+`--option extra-trusted-public-keys`, or run `cachix use falkordb`.
 
 `settings` takes FalkorDB's
 [configuration keys](https://docs.falkordb.com/getting-started/configuration)
